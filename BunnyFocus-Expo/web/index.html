@@ -432,18 +432,84 @@ if(isExpo)document.documentElement.classList.add('native','expo');
 let B=null; // the 3D bunny
 
 /* ---------- audio ---------- */
-let ac=null;
-function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();return ac}
-function tone(f,t0,d,type='sine',vol=.25,f2){const a=audio();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,a.currentTime+t0);if(f2)o.frequency.exponentialRampToValueAtTime(f2,a.currentTime+t0+d);g.gain.setValueAtTime(.0001,a.currentTime+t0);g.gain.exponentialRampToValueAtTime(vol,a.currentTime+t0+.02);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+t0+d);o.connect(g).connect(a.destination);o.start(a.currentTime+t0);o.stop(a.currentTime+t0+d+.05)}
-const chime=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.5,'sine',.22));
-const crunch=()=>{for(let i=0;i<4;i++)tone(180+Math.random()*140,i*.1,.06,'square',.1)};
-const squeak=()=>tone(900,0,.18,'sine',.2,1500);
+/* Every sound is synthesized here with Web Audio, so there are no sound files to ship.
+   Cute sounds stay soft (0.1–0.25); the scare runs near full volume into a limiter, so it's loud but doesn't crackle. */
+let ac=null,master=null,noiseBuf=null,dread=null;
+function audio(){
+  if(!ac){try{
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    const lim=ac.createDynamicsCompressor();lim.threshold.value=-8;lim.knee.value=4;lim.ratio.value=14;lim.attack.value=.002;lim.release.value=.15;
+    master=ac.createGain();master.gain.value=1;master.connect(lim).connect(ac.destination);
+    noiseBuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  }catch(e){ac=null}}
+  if(ac&&ac.state!=='running')ac.resume().catch(()=>{});
+  return ac;
+}
+function tone(f,t0,d,type='sine',vol=.25,f2){const a=audio();if(!a)return;const t=a.currentTime+t0,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+Math.min(.02,d/3));g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(master);o.start(t);o.stop(t+d+.05)}
+function noise(t0,d,vol,{type='bandpass',f=1000,q=1,f2}={}){const a=audio();if(!a)return;const t=a.currentTime+t0,s=a.createBufferSource(),fl=a.createBiquadFilter(),g=a.createGain();s.buffer=noiseBuf;s.loop=true;fl.type=type;fl.frequency.setValueAtTime(f,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+d);fl.Q.value=q;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl).connect(g).connect(master);s.start(t,Math.random()*1.5);s.stop(t+d+.05)}
+/* --- cute: buttons --- */
+const pop=()=>{tone(560,0,.09,'sine',.2,1200);tone(1500,.025,.05,'sine',.06,1900)};           // bubbly button click
+const tick=up=>{tone(up?1250:900,0,.06,'triangle',.15,up?1550:720);noise(0,.025,.05,{f:4000,q:2})};
+const select=()=>{tone(784,0,.07,'sine',.15);tone(1175,.05,.12,'sine',.14)};
+const bigPop=()=>[523,784,1047].forEach((f,i)=>tone(f,i*.055,.16,'triangle',.17,f*1.08)); // the main Start / Let's go buttons
+const swoosh=(up=false)=>{noise(0,.16,.07,{f:up?600:2400,f2:up?2400:500,q:1.2});tone(up?420:900,0,.13,'sine',.08,up?900:400)};
+const toggle=on=>{tone(on?660:880,0,.06,'square',.06);tone(on?990:590,.06,.08,'square',.06)};
+const countTick=last=>tone(last?1568:1046,0,.09,'sine',.12);
+function riser(d){const a=audio();if(!a)return()=>{};const t=a.currentTime,o=a.createOscillator(),g=a.createGain();o.type='triangle';o.frequency.setValueAtTime(330,t);o.frequency.exponentialRampToValueAtTime(990,t+d);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.09,t+.05);o.connect(g).connect(master);o.start(t);o.stop(t+d+.05);
+  return()=>{try{const n=a.currentTime;g.gain.cancelScheduledValues(n);g.gain.setValueAtTime(Math.max(.0001,g.gain.value),n);g.gain.exponentialRampToValueAtTime(.0001,n+.06);o.stop(n+.08)}catch(e){}}}
+/* --- cute: the pet --- */
+const squeak=()=>{const f=850+Math.random()*250;tone(f,0,.16,'sine',.2,f*1.7);tone(f*1.7,.12,.08,'sine',.08,f*1.4)};
 const giggle=()=>[0,1,2,3].forEach(i=>tone(1100+i*120,i*.08,.07,'triangle',.14,1300+i*120));
-const yawn=()=>tone(420,0,.9,'sine',.12,200);
+const boing=()=>{const a=audio();if(!a)return;const t=a.currentTime,o=a.createOscillator(),g=a.createGain(),l=a.createOscillator(),lg=a.createGain();o.type='sine';o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(620,t+.12);o.frequency.exponentialRampToValueAtTime(380,t+.35);l.frequency.value=14;lg.gain.value=30;l.connect(lg).connect(o.frequency);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.16,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.38);o.connect(g).connect(master);o.start(t);l.start(t);o.stop(t+.4);l.stop(t+.4)};
+const twinkle=()=>[1319,1568,2093].forEach((f,i)=>tone(f,i*.07,.18,'sine',.09));
+const excited=()=>{tone(700,0,.1,'sine',.15,1100);tone(900,.11,.12,'sine',.15,1500)};          // "ooh, a carrot!"
+const crunch=()=>{for(let i=0;i<5;i++){noise(i*.11,.06,.22,{f:2600+Math.random()*1800,q:1.5});tone(140+Math.random()*60,i*.11,.05,'sine',.12,90)}}; // nom nom
+const happyTrill=()=>[988,1175,988,1319].forEach((f,i)=>tone(f,.62+i*.07,.1,'sine',.12));
+const nope=()=>{tone(660,0,.11,'triangle',.13,620);tone(520,.13,.16,'triangle',.13,470)};
+const sparkle=()=>{tone(1568,.12,.12,'sine',.1);tone(2093,.19,.2,'sine',.09)};                 // carrot earned
+const lullaby=()=>[784,659,523,392].forEach((f,i)=>tone(f,i*.22,.4,'sine',.11));
+const yawn=()=>tone(420,.9,.9,'sine',.1,200);
+const wakeUp=()=>{[392,523,659,784].forEach((f,i)=>tone(f,i*.08,.16,'triangle',.13));tone(1200,.36,.12,'sine',.12,1800)};
+const snore=()=>{noise(0,.7,.16,{type:'lowpass',f:300,f2:600,q:4});noise(.8,.5,.12,{type:'lowpass',f:500,f2:250,q:4})};
+const whoosh=()=>noise(0,.25,.18,{f:500,f2:1800,q:.8});
+/* --- cute: timer and quiz --- */
+const chime=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.5,'sine',.22));
+const studyGo=()=>[392,523,659,1047].forEach((f,i)=>tone(f,i*.07,i===3?.35:.12,'triangle',.15));
+const pauseSnd=()=>{tone(784,0,.1,'sine',.13);tone(523,.1,.18,'sine',.13)};
 const ding=()=>{tone(880,0,.12,'triangle',.22);tone(1320,.08,.25,'triangle',.18)};
-const buzz=()=>tone(160,0,.3,'sawtooth',.12);
+const buzz=()=>{tone(180,0,.18,'square',.08,160);tone(150,.2,.28,'square',.08,120)};
 const levelUp=()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,i*.09,.35,'triangle',.2));
-function growl(){const a=audio();if(!a)return;const t=a.currentTime,ws=a.createWaveShaper(),n=2048,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=(Math.PI+300)*x/(Math.PI+300*Math.abs(x))}ws.curve=c;const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.55,t+.05);g.gain.exponentialRampToValueAtTime(.0001,t+1.3);ws.connect(g).connect(a.destination);[70,73.5,140].forEach(f=>{const o=a.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+1.2);const lfo=a.createOscillator(),lg=a.createGain();lfo.frequency.value=18;lg.gain.value=f*.25;lfo.connect(lg).connect(o.frequency);o.connect(ws);o.start(t);lfo.start(t);o.stop(t+1.35);lfo.stop(t+1.35)});for(let i=0;i<4;i++)tone(i%2?740:1100,.05+i*.16,.14,'square',.09)}
+/* --- SCARY: the bunny catches you --- */
+// A distorted, formant-filtered roar with a breathy noise layer.
+function growl(t0=0,len=1.7,vol=.85){const a=audio();if(!a)return;const t=a.currentTime+t0;
+  const ws=a.createWaveShaper(),n=2048,c=new Float32Array(n);for(let i=0;i<n;i++)c[i]=Math.tanh((i*2/n-1)*9);ws.curve=c;ws.oversample='4x';
+  const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.05);g.gain.setValueAtTime(vol,t+len*.55);g.gain.exponentialRampToValueAtTime(.0001,t+len);g.connect(master);
+  const f1=a.createBiquadFilter();f1.type='bandpass';f1.Q.value=3;f1.frequency.setValueAtTime(450,t);f1.frequency.linearRampToValueAtTime(850,t+len*.3);f1.frequency.linearRampToValueAtTime(320,t+len);
+  const f2=a.createBiquadFilter();f2.type='bandpass';f2.Q.value=4;f2.frequency.value=1500;
+  const body=a.createBiquadFilter();body.type='lowpass';body.frequency.value=900;const bg=a.createGain();bg.gain.value=.7;
+  ws.connect(f1).connect(g);ws.connect(f2).connect(g);ws.connect(body).connect(bg).connect(g);
+  [55,58.3,82.4,110].forEach(f=>{const o=a.createOscillator(),l=a.createOscillator(),lg=a.createGain();o.type='sawtooth';o.frequency.setValueAtTime(f*.8,t);o.frequency.exponentialRampToValueAtTime(f*1.3,t+len*.3);o.frequency.exponentialRampToValueAtTime(f*.55,t+len);l.type='square';l.frequency.value=20+Math.random()*10;lg.gain.value=f*.3;l.connect(lg).connect(o.frequency);o.connect(ws);o.start(t);l.start(t);o.stop(t+len+.05);l.stop(t+len+.05)});
+  const s=a.createBufferSource(),sg=a.createGain();s.buffer=noiseBuf;s.loop=true;sg.gain.value=.6;s.connect(sg).connect(ws);s.start(t);s.stop(t+len+.05);
+}
+// A dissonant, wobbling screech cluster, like a horror-movie sting.
+function screech(len=1.1,vol=.22){const a=audio();if(!a)return;const t=a.currentTime;
+  [1244,1318,1864,2637].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),bp=a.createBiquadFilter(),l=a.createOscillator(),lg=a.createGain();o.type=i%2?'square':'sawtooth';o.frequency.setValueAtTime(f*.6,t);o.frequency.exponentialRampToValueAtTime(f,t+.1);o.frequency.exponentialRampToValueAtTime(f*1.15,t+len);l.frequency.value=11+i*2.3;lg.gain.value=f*.045;l.connect(lg).connect(o.frequency);bp.type='bandpass';bp.frequency.value=f;bp.Q.value=2;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.025);g.gain.setValueAtTime(vol,t+len*.45);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(bp).connect(g).connect(master);o.start(t);l.start(t);o.stop(t+len+.05);l.stop(t+len+.05)});
+}
+// Something slamming into the glass: a sub-bass drop and a burst of noise.
+function slam(vol=1){const a=audio();if(!a)return;const t=a.currentTime,o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(26,t+.9);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+1.1);o.connect(g).connect(master);o.start(t);o.stop(t+1.15);
+  noise(0,.4,vol,{type:'lowpass',f:3500,f2:180,q:.7});noise(0,.8,vol*.35,{type:'highpass',f:5000,q:.5})}
+function jumpscare(){slam(1);screech(1.1,.24);growl(.06)}
+function stinger(){slam(.85);screech(.6,.2);growl(0,.9,.75)}                                   // repeat yells while already scary
+const chomp=()=>{for(let i=0;i<4;i++){noise(i*.13,.09,.55,{type:'lowpass',f:1800,q:2});tone(90,i*.13,.08,'sine',.5,50)}}; // it eats your carrot
+// While the bunny is scary: a low beating drone and a pounding heartbeat.
+function startDread(){const a=audio();if(!a||dread)return;const t=a.currentTime,g=a.createGain(),lp=a.createBiquadFilter();
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.4,t+.5);lp.type='lowpass';lp.frequency.value=200;lp.Q.value=6;lp.connect(g).connect(master);
+  const oscs=[41.2,43.65].map(f=>{const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(lp);o.start(t);return o});
+  const beat=()=>{tone(62,0,.15,'sine',.8,38);tone(58,.2,.2,'sine',.6,34)};
+  const hb=setInterval(beat,800);setTimeout(()=>dread&&dread.hb===hb&&beat(),350);
+  dread={g,oscs,hb};
+}
+function stopDread(){if(!dread||!ac)return;const{g,oscs,hb}=dread;dread=null;clearInterval(hb);const n=ac.currentTime;g.gain.cancelScheduledValues(n);g.gain.setValueAtTime(Math.max(.0001,g.gain.value),n);g.gain.exponentialRampToValueAtTime(.0001,n+.5);oscs.forEach(o=>{try{o.stop(n+.55)}catch(e){}})}
 
 /* ---------- speech out ---------- */
 let voices=[];const loadVoices=()=>{try{voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))}catch(e){}};
@@ -464,7 +530,7 @@ const xpNeed=l=>Math.round(30*Math.pow(l,1.35));
 function levelOf(xp){let l=1,need=xpNeed(1),acc=0;while(xp>=acc+need){acc+=need;l++;need=xpNeed(l)}return{level:l,into:xp-acc,need}}
 const stageName=l=>STAGES.filter(s=>l>=s[0]).pop()[1];
 function gainXP(n){const before=levelOf(pet.xp).level;pet.xp+=n;savePet();const L=levelOf(pet.xp);if(L.level>before){levelUp();confetti();bubble(`I grew! Level ${L.level}: ${stageName(L.level)}!`,6000);say(`Yay! I'm level ${L.level} now!`);B&&B.hop();if(L.level===3)toast('New look unlocked: blue bow');if(L.level===8)toast('New look unlocked: graduation cap')}renderPet()}
-function addCarrots(n){stats.carrots=Math.max(0,stats.carrots+n);saveStats();const c=$('#carrots');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump');renderPet()}
+function addCarrots(n){if(n>0)sparkle();stats.carrots=Math.max(0,stats.carrots+n);saveStats();const c=$('#carrots');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump');renderPet()}
 function nudge(k,v){pet[k]=clamp(pet[k]+v,0,100);savePet();renderPet()}
 function decay(){
   const now=Date.now(),h=(now-pet.last)/3600000;if(h<=0)return;pet.last=now;
@@ -523,23 +589,23 @@ function confetti(){fxc.width=innerWidth;fxc.height=innerHeight;const P=Array.fr
 function busyCheck(){if(focusActive()){signal('touch');return true}return false}
 function feed(){
   if(busyCheck())return;
-  if(pet.asleep){bubble(`Shh... ${pet.name} is sleeping`,3000);return}
-  if(stats.carrots<1){bubble('No carrots left! Study or ace a quiz to earn more.',5000);say("We're out of carrots! Let's study to earn some.");return}
-  if(pet.full>=95){bubble("I'm stuffed! Maybe later.",3500);B&&B.wiggle();return}
-  addCarrots(-1);bubble('Nom nom nom!',3000);
-  const done=()=>{crunch();nudge('full',22);nudge('happy',4);gainXP(1);const p=headPos();popFx(p.x,p.y+40,HEART,2)};
+  if(pet.asleep){snore();bubble(`Shh... ${pet.name} is sleeping`,3000);return}
+  if(stats.carrots<1){nope();bubble('No carrots left! Study or ace a quiz to earn more.',5000);say("We're out of carrots! Let's study to earn some.");return}
+  if(pet.full>=95){nope();bubble("I'm stuffed! Maybe later.",3500);B&&B.wiggle();return}
+  addCarrots(-1);excited();bubble('Nom nom nom!',3000);
+  const done=()=>{crunch();happyTrill();nudge('full',22);nudge('happy',4);gainXP(1);const p=headPos();popFx(p.x,p.y+40,HEART,2)};
   if(B)B.feed(done);else done();
 }
 function nap(){
   if(busyCheck())return;
-  if(pet.asleep){pet.asleep=false;savePet();bubble(pet.energy<60?'Mmm... five more minutes...':'Good morning!',3500);B&&B.hop();renderPet();return}
-  if(pet.energy>=95){bubble("I'm not sleepy at all!",3000);return}
-  pet.asleep=true;savePet();yawn();bubble('Nighty night...',3000);renderPet();placeZzz();
+  if(pet.asleep){pet.asleep=false;savePet();wakeUp();bubble(pet.energy<60?'Mmm... five more minutes...':'Good morning!',3500);B&&B.hop();renderPet();return}
+  if(pet.energy>=95){nope();bubble("I'm not sleepy at all!",3000);return}
+  pet.asleep=true;savePet();lullaby();yawn();bubble('Nighty night...',3000);renderPet();placeZzz();
 }
 function petTap(x,y,part){
   if(focusActive()){signal('touch');return}
-  if(pet.asleep){bubble('Zzz... *mumbles*',2500);return}
-  squeak();popFx(x,y,HEART,part==='head'?2:1);B&&(Math.random()<.5?B.wave():B.hop());
+  if(pet.asleep){snore();bubble('Zzz... *mumbles*',2500);return}
+  (part==='head'?giggle:squeak)();popFx(x,y,HEART,part==='head'?2:1);if(B){if(Math.random()<.5){B.wave();twinkle()}else{B.hop();boing()}}
   if(!petTap.cool||Date.now()-petTap.cool>4000){petTap.cool=Date.now();nudge('happy',3)}
   bubble(pick(['Hehe!','That tickles!','I love pets!','Again!',`${pet.name} is happy!`]),2500);
 }
@@ -566,13 +632,13 @@ function start(){
   if(S.mode==='focus'&&pet.asleep){pet.asleep=false;savePet();bubble(`${pet.name} woke up to study with you!`,4000)}
   if(S.mode==='focus'&&S.remaining>=S.total)S.strikes=0;
   S.endAt=Date.now()+S.remaining;S.running=true;
-  if(S.mode==='focus')wake();
+  if(S.mode==='focus'){wake();studyGo()}
   bubble(idleLine());render();
 }
 function pause(){if(!S.running)return;S.remaining=Math.max(0,S.endAt-Date.now());S.running=false;unscare();bubble(idleLine());render()}
 function reset(){const wasFocus=S.mode==='focus'&&S.remaining<S.total;loadMode('focus');if(wasFocus)autoQuiz()}
 function skip(){if(S.mode==='focus'){S.cycle++;loadMode(S.cycle%settings.every===0?'long':'break');start();autoQuiz()}else loadMode('focus')}
-function userPause(){if(!S.running)return;pause();if(S.mode==='focus')autoQuiz()}
+function userPause(){if(!S.running)return;pauseSnd();pause();if(S.mode==='focus')autoQuiz()}
 /* pop the quiz up on its own on breaks, pauses, skips and ends */
 function quizReady(){return!!(S.quiz&&pack&&pack.cards&&pack.cards.length&&!(typeof jobBusy==='function'&&jobBusy()&&job.topic.toLowerCase()!==pack.topic.toLowerCase()))}
 function autoQuiz(){
@@ -613,7 +679,8 @@ function renderAdjust(){
   $('#brkTxt').textContent=`${settings.brk} min`;
   $('#quizBtn').hidden=!(pack&&pack.cards&&pack.cards.length&&S.quiz!==false);
 }
-setInterval(()=>{if(S.running){S.remaining=Math.max(0,S.endAt-Date.now());if(S.remaining<=0){S.running=false;complete()}}renderTime();if(S.scared&&(Date.now()-S.lastSignal>1200||!focusActive()))unscare()},250);
+let lastCount=0;
+setInterval(()=>{if(S.running){S.remaining=Math.max(0,S.endAt-Date.now());const sec=Math.ceil(S.remaining/1000);if(sec>0&&sec<=5&&sec!==lastCount&&!S.scared){lastCount=sec;countTick(sec===1)}if(S.remaining<=0){S.running=false;lastCount=0;complete()}}renderTime();if(S.scared&&(Date.now()-S.lastSignal>1200||!focusActive()))unscare()},250);
 function complete(){
   if(S.mode==='focus'){
     const min=Math.round(S.total/60000),earned=3+(S.strikes===0?2:0);
@@ -646,17 +713,17 @@ function yell(kind){
   const t=term();const line=(t&&Math.random()<.6)?pick(TOPIC_YELLS)(t.toUpperCase()):pick(YELLS[kind]||YELLS.touch);
   S.lastYell=Date.now();bubble(line);say(line.toLowerCase(),'scary');const f=$('#flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');
 }
-function setScaredLook(on){document.body.classList.toggle('scared',on);B&&B.setScary(on);renderPet();robot(on?'walk':'stop')}
+function setScaredLook(on){document.body.classList.toggle('scared',on);on?startDread():stopDread();B&&B.setScary(on);renderPet();robot(on?'walk':'stop')}
 function signal(kind){
   if(!focusActive()||!settings.watch)return;
   S.lastSignal=Date.now();
-  if(!S.scared){S.scared=true;S.strikes++;stats.strikes++;saveStats();setScaredLook(true);growl();setTimeout(crunch,900);if(stats.carrots>0)addCarrots(-1);nudge('happy',-10);
+  if(!S.scared){S.scared=true;S.strikes++;stats.strikes++;saveStats();setScaredLook(true);jumpscare();setTimeout(chomp,1150);if(stats.carrots>0)addCarrots(-1);nudge('happy',-10);
     if(settings.vibrate){if(Haptics){Haptics.notification({type:'ERROR'}).catch(()=>{});setTimeout(()=>Haptics.vibrate({duration:600}).catch(()=>{}),350)}else if(navigator.vibrate)navigator.vibrate([300,100,300,100,500])}
     yell(kind);render()}
-  else if(Date.now()-S.lastYell>4500){yell(kind);robot('walk')}
+  else if(Date.now()-S.lastYell>4500){stinger();yell(kind);robot('walk')}
 }
 function unscare(){if(!S.scared&&!document.body.classList.contains('scared'))return;S.scared=false;setScaredLook(false);render();if(focusActive())bubble("Good. Now back to work.",4000)}
-function testScare(){closeSheets();S.scared=true;setScaredLook(true);growl();yell('touch');setTimeout(()=>{S.scared=false;setScaredLook(false);bubble(idleLine());render()},3200)}
+function testScare(){closeSheets();S.scared=true;setScaredLook(true);jumpscare();yell('touch');setTimeout(()=>{S.scared=false;setScaredLook(false);bubble(idleLine());render()},3200)}
 const SHAKE_TH={1:5,2:3,3:1.8};let mBase=null;
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const v=[a.x,a.y,a.z];if(!mBase){mBase=v;return}const d=Math.hypot(v[0]-mBase[0],v[1]-mBase[1],v[2]-mBase[2]);mBase=mBase.map((b,i)=>b*.9+v[i]*.1);if(d>SHAKE_TH[settings.sens])signal('move')}
 async function enableMotion(){if(isExpo)return;try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted')return}window.addEventListener('devicemotion',onMotion)}catch(e){}}
@@ -669,9 +736,9 @@ window.__bunnyNative=m=>{
   else if(m.type==='returned'){decay();renderPet();if(S.leftAt&&focusActive()){S.leftAt=0;setTimeout(()=>signal('left'),300)}S.leftAt=0}
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden){B&&B.pause(true);if(focusActive())S.leftAt=Date.now()}else{B&&B.pause(false);wl=null;if(S.running)wake();decay();renderPet();if(S.leftAt&&focusActive()){S.leftAt=0;setTimeout(()=>signal('left'),300)}S.leftAt=0}});
-let holdT;const hold=$('#hold');
-hold.addEventListener('pointerdown',()=>{hold.classList.add('go');holdT=setTimeout(()=>{hold.classList.remove('go');if(!(S.quiz&&pack))say('Okay, paused.');userPause()},1500)});
-['pointerup','pointerleave','pointercancel'].forEach(ev=>hold.addEventListener(ev,()=>{clearTimeout(holdT);hold.classList.remove('go')}));
+let holdT,holdStop=()=>{};const hold=$('#hold');
+hold.addEventListener('pointerdown',()=>{hold.classList.add('go');holdStop=riser(1.5);holdT=setTimeout(()=>{hold.classList.remove('go');holdStop=()=>{};if(!(S.quiz&&pack))say('Okay, paused.');userPause()},1500)});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>hold.addEventListener(ev,()=>{clearTimeout(holdT);holdStop();holdStop=()=>{};hold.classList.remove('go')}));
 
 /* ---------- Context.dev ---------- */
 async function ctx(path,body,ms=35000){
@@ -884,7 +951,7 @@ function nextQ(){
   Q.done=true;$('#qText').textContent=Q.right===Q.cards.length?`Perfect! ${Q.right} carrots for you.`:`You won ${Q.right} carrot${Q.right===1?'':'s'}. The bunny is impressed.`;
   $('#qOpts').innerHTML='';$('#qFeed').textContent='';$('#qProg').textContent='Round done';
   $('#qNext').hidden=false;$('#qNext').textContent='Another round';Q.again=true;say($('#qText').textContent);
-  if(Q.right===Q.cards.length)confetti();if(Q.right)nudge('happy',Q.right*3);
+  if(Q.right===Q.cards.length){confetti();levelUp()}else if(Q.right)chime();else nope();if(Q.right)nudge('happy',Q.right*3);
 }
 $('#qOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(b)answer(+b.dataset.i)});
 $('#qNext').onclick=()=>{if(Q&&Q.again)openQuiz();else nextQ()};
@@ -985,6 +1052,20 @@ function handleVoice(raw){
 
 
 /* ---------- wiring ---------- */
+/* a cute sound on every button (feed, nap, quiz answers and hold-to-pause play their own) */
+document.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('button,input[type=checkbox]');if(!b||b.disabled)return;
+  if(focusActive()&&!b.closest('.safe'))return; // a tap while studying gets the scare instead
+  if(b.matches('#aFeed,#aNap,#qOpts button,#hold'))return;
+  if(b.matches('.adj'))tick(/Plus$/.test(b.id));
+  else if(b.matches('#presets button,#wFocus button'))select();
+  else if(b.matches('#startBtn,#ssGo,#letsGo,#celQuiz,#quizBtn,#pQuiz'))bigPop();
+  else if(b.matches('.x,#celLater'))swoosh(false);
+  else if(b.matches('input[type=checkbox]'))toggle(!b.checked);
+  else pop();
+},true);
+// iPhone only unlocks audio on a tap's end, so also wake it up there
+['touchend','click'].forEach(ev=>document.addEventListener(ev,()=>audio(),{capture:true,passive:true}));
 function closeSheets(){$$('.sheet').forEach(s=>s.classList.remove('open'));$('#celebrate').classList.remove('open');Q=null}
 $('#aFeed').onclick=feed;$('#aNap').onclick=nap;$('#quizBtn').onclick=()=>openQuiz();$('#startBtn').onclick=openStart;
 $('#go').onclick=()=>S.running?userPause():start();
@@ -1005,7 +1086,7 @@ if(isExpo)setTimeout(()=>robotMsg('ping'),1500);
 // tap + drag on the bunny
 {const cv=$('#gl');let down=null;
  cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,moved:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
- cv.addEventListener('pointermove',e=>{if(!down||!B)return;const dx=e.clientX-down.x;if(Math.abs(dx)>8)down.moved=true;if(down.moved&&!focusActive())B.drag(dx)});
+ cv.addEventListener('pointermove',e=>{if(!down||!B)return;const dx=e.clientX-down.x;if(Math.abs(dx)>8&&!down.moved){down.moved=true;if(!focusActive())whoosh()}if(down.moved&&!focusActive())B.drag(dx)});
  const up=e=>{if(!down)return;const d=down;down=null;B&&B.release();if(d.moved||!B)return;const part=B.hitBunny(e.clientX,e.clientY);if(part){const r=$('#stage').getBoundingClientRect();petTap(e.clientX-r.left,e.clientY-r.top,part)}};
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',()=>{down=null;B&&B.release()});}
 // welcome
