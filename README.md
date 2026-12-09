@@ -4,6 +4,8 @@ A study timer with a 3D plush bunny that lives on your phone, Tamagotchi style. 
 
 While you focus, a cloud computer reads up on what you're studying and writes a quiz for your break. Right answers earn carrots.
 
+Made for Draki Pink Hackathon.
+
 ## What's in this repo
 
 | Folder | What it is |
